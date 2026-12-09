@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BandSync – Director</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#f1f5f9;min-height:100vh;display:flex;flex-direction:column;max-width:600px;margin:0 auto;padding:0 0 40px}
+.header{background:#1e293b;border-bottom:1px solid #334155;padding:14px 20px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-weight:700;font-size:18px;color:#38bdf8}
+.role{font-size:11px;padding:2px 8px;border-radius:999px;background:#0c4a6e;color:#38bdf8}
+.section{padding:20px;display:flex;flex-direction:column;gap:14px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card-title{font-size:15px;font-weight:700}
+.card-sub{font-size:12px;color:#94a3b8}
+label{font-size:12px;color:#94a3b8;display:block;margin-bottom:4px}
+input[type=text],input[type=file]{width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f1f5f9;font-size:13px;outline:none}
+input[type=text]:focus{border-color:#38bdf8}
+input[type=file]{padding:8px 12px;cursor:pointer}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{padding:10px 20px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;background:#38bdf8;color:#0f172a;width:100%}
+.btn:disabled{opacity:0.4;cursor:not-allowed}
+.btn.secondary{background:#1e293b;color:#f1f5f9;border:1px solid #334155}
+.status{font-size:12px;padding:10px 14px;border-radius:8px;display:none}
+.status.success{background:#052e16;color:#4ade80;border:1px solid #166534;display:block}
+.status.error{background:#2d0a0a;color:#f87171;border:1px solid #7f1d1d;display:block}
+.status.info{background:#0c1a2e;color:#7dd3fc;border:1px solid #0c4a6e;display:block}
+.review-table{width:100%;border-collapse:collapse;font-size:12px}
+.review-table th{text-align:left;padding:6px 8px;color:#94a3b8;border-bottom:1px solid #334155}
+.review-table td{padding:6px 8px;border-bottom:1px solid #1e293b}
+.tag{font-size:10px;padding:1px 6px;border-radius:999px;font-weight:600}
+.tag.ok{background:#052e16;color:#4ade80}
+.tag.warn{background:#2d1b00;color:#f59e0b}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#0f172a;border-radius:8px;padding:10px;text-align:center}
+.stat-num{font-size:22px;font-weight:700;color:#38bdf8}
+.stat-label{font-size:11px;color:#94a3b8;margin-top:2px}
+.progress{height:4px;background:#334155;border-radius:2px;overflow:hidden;display:none;margin-top:4px}
+.progress-bar{height:100%;background:#38bdf8;width:0%;transition:width 0.4s}
+</style>
+</head>
+<body>
+<div class="header">
+  <span class="logo">🥁 BandSync</span>
+  <span class="role">Director Dashboard</span>
+</div>
+<div class="section">
+  <div class="card">
+    <div class="card-title">📤 Upload Drill File</div>
+    <div class="card-sub">CSV format: id,x,y — one row per performer. Export from Pyware, MarchingOrder, or Drill Designer.</div>
+    <div class="row">
+      <div><label>Show ID</label><input type="text" id="showId" value="show-1" placeholder="show-1"></div>
+      <div><label>Set ID</label><input type="text" id="setId" value="set-1" placeholder="set-1"></div>
+    </div>
+    <div><label>Drill CSV File</label><input type="file" id="fileInput" accept=".csv"></div>
+    <div class="progress" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+    <button class="btn" id="uploadBtn" onclick="uploadFile()">Upload & Process</button>
+    <div class="status" id="uploadStatus"></div>
+  </div>
+
+  <div class="card" id="reviewCard" style="display:none">
+    <div class="card-title">🔍 Import Review</div>
+    <div class="card-sub" id="reviewSub"></div>
+    <div class="stat-row" id="statRow"></div>
+    <div style="overflow-x:auto;max-height:260px;overflow-y:auto">
+      <table class="review-table">
+        <thead><tr><th>ID</th><th>X (yd)</th><th>Y (yd)</th><th>Status</th></tr></thead>
+        <tbody id="reviewBody"></tbody>
+      </table>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="publishBtn" onclick="publishDrill()">✅ Publish to Students</button>
+      <button class="btn secondary" onclick="cancelReview()">Cancel</button>
+    </div>
+    <div class="status" id="publishStatus"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📋 Student Link</div>
+    <a href="student.html" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;font-size:13px">
+      https://bandsync-frontend-111007547732.s3.us-east-1.amazonaws.com/student.html
+    </a>
+  </div>
+</div>
+
+<script>
+const API = 'https://buq25nduwj.execute-api.us-east-1.amazonaws.com/prod';
+let parsedRows=[], pendingFile=null, currentShow='', currentSet='';
+
+function showStatus(id,type,msg){const el=document.getElementById(id);el.className='status '+type;el.textContent=msg;}
+
+function parseCSV(text){
+  const lines=text.trim().split('\n');
+  const headers=lines[0].split(',').map(h=>h.trim().toLowerCase());
+  const rows=[],errors=[];
+  for(let i=1;i<lines.length;i++){
+    if(!lines[i].trim()) continue;
+    const vals=lines[i].split(',').map(v=>v.trim());
+    const row={};
+    headers.forEach((h,j)=>row[h]=vals[j]);
+    if(!row.id||isNaN(parseFloat(row.x))||isNaN(parseFloat(row.y))){
+      errors.push({line:i+1,raw:lines[i]});
+    } else {
+      rows.push({id:row.id,x:parseFloat(row.x),y:parseFloat(row.y)});
+    }
+  }
+  return {rows,errors};
+}
+
+async function uploadFile(){
+  const file=document.getElementById('fileInput').files[0];
+  const showId=document.getElementById('showId').value.trim();
+  const setId=document.getElementById('setId').value.trim();
+  if(!file){showStatus('uploadStatus','error','Select a CSV file.');return;}
+  if(!showId||!setId){showStatus('uploadStatus','error','Show ID and Set ID required.');return;}
+  document.getElementById('uploadBtn').disabled=true;
+  showStatus('uploadStatus','info','Reading file...');
+  const text=await file.text();
+  const {rows,errors}=parseCSV(text);
+  if(!rows.length){showStatus('uploadStatus','error','No valid rows. CSV must have columns: id,x,y');document.getElementById('uploadBtn').disabled=false;return;}
+  currentShow=showId;currentSet=setId;parsedRows=rows;pendingFile=file;
+  document.getElementById('reviewCard').style.display='flex';
+  document.getElementById('reviewSub').textContent=`Show: ${showId} · Set: ${setId} · ${file.name}`;
+  document.getElementById('statRow').innerHTML=`
+    <div class="stat"><div class="stat-num">${rows.length}</div><div class="stat-label">Performers</div></div>
+    <div class="stat"><div class="stat-num" style="color:${errors.length?'#f59e0b':'#4ade80'}">${errors.length}</div><div class="stat-label">Errors</div></div>
+    <div class="stat"><div class="stat-num" style="color:#4ade80">✓</div><div class="stat-label">Ready</div></div>`;
+  const tbody=document.getElementById('reviewBody');
+  tbody.innerHTML='';
+  rows.forEach(r=>{tbody.innerHTML+=`<tr><td><strong>${r.id}</strong></td><td>${r.x}</td><td>${r.y}</td><td><span class="tag ok">✓</span></td></tr>`;});
+  errors.forEach(e=>{tbody.innerHTML+=`<tr><td colspan="3" style="color:#f87171">Line ${e.line}: ${e.raw}</td><td><span class="tag warn">⚠</span></td></tr>`;});
+  showStatus('uploadStatus','success',`✓ Parsed ${rows.length} performers. Review below then publish.`);
+  document.getElementById('uploadBtn').disabled=false;
+  document.getElementById('reviewCard').scrollIntoView({behavior:'smooth'});
+}
+
+async function publishDrill(){
+  if(!pendingFile||!parsedRows.length) return;
+  document.getElementById('publishBtn').disabled=true;
+  showStatus('publishStatus','info','Getting secure upload URL...');
+  try{
+    const urlRes=await fetch(`${API}/upload-url?showId=${currentShow}&setId=${currentSet}`);
+    const urlData=await urlRes.json();
+    if(!urlData.uploadUrl){showStatus('publishStatus','error','Could not get upload URL.');document.getElementById('publishBtn').disabled=false;return;}
+    showStatus('publishStatus','info','Uploading to AWS S3...');
+    const wrap=document.getElementById('progressWrap');
+    const bar=document.getElementById('progressBar');
+    wrap.style.display='block';bar.style.width='40%';
+    const uploadRes=await fetch(urlData.uploadUrl,{method:'PUT',headers:{'Content-Type':'text/csv'},body:pendingFile});
+    bar.style.width='100%';
+    setTimeout(()=>{wrap.style.display='none';bar.style.width='0%';},800);
+    if(!uploadRes.ok){showStatus('publishStatus','error','S3 upload failed: '+uploadRes.status);document.getElementById('publishBtn').disabled=false;return;}
+    showStatus('publishStatus','success',`✅ Published! ${parsedRows.length} performers sent. Students can see this formation now.`);
+    document.getElementById('publishBtn').disabled=false;
+    pendingFile=null;
+  }catch(e){
+    showStatus('publishStatus','error','Upload failed: '+e.message);
+    document.getElementById('publishBtn').disabled=false;
+  }
+}
+
+function cancelReview(){document.getElementById('reviewCard').style.display='none';parsedRows=[];pendingFile=null;}
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BandSync – Login</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#f1f5f9;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:32px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:20px}
+.logo{font-size:28px;font-weight:800;color:#38bdf8;text-align:center}
+.sub{font-size:13px;color:#94a3b8;text-align:center;margin-top:-12px}
+.field{display:flex;flex-direction:column;gap:6px}
+label{font-size:12px;color:#94a3b8}
+input{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:11px 14px;color:#f1f5f9;font-size:14px;outline:none;width:100%;transition:border-color 0.2s}
+input:focus{border-color:#38bdf8}
+.btn{padding:12px;border-radius:8px;border:none;font-size:14px;font-weight:700;cursor:pointer;background:#38bdf8;color:#0f172a;transition:opacity 0.2s;width:100%}
+.btn:hover{opacity:0.85}
+.btn:disabled{opacity:0.4;cursor:not-allowed}
+.status{font-size:12px;padding:10px 14px;border-radius:8px;display:none;text-align:center}
+.status.error{background:#2d0a0a;color:#f87171;border:1px solid #7f1d1d;display:block}
+.status.info{background:#0c1a2e;color:#7dd3fc;border:1px solid #0c4a6e;display:block}
+.creds{font-size:11px;color:#475569;text-align:center;line-height:1.8}
+.creds strong{color:#64748b}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">🥁 BandSync</div>
+  <div class="sub">Marching Band Management</div>
+
+  <div class="field">
+    <label>Username</label>
+    <input type="text" id="username" placeholder="director1 or student1" autocomplete="username">
+  </div>
+
+  <div class="field">
+    <label>Password</label>
+    <input type="password" id="password" placeholder="••••••••" autocomplete="current-password"
+      onkeydown="if(event.key==='Enter') login()">
+  </div>
+
+  <button class="btn" id="loginBtn" onclick="login()">Sign In</button>
+  <div class="status" id="status"></div>
+
+  <div class="creds">
+    <strong>Demo accounts:</strong><br>
+    director1 / Director2026!<br>
+    student1 / Student2026!
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/amazon-cognito-identity-js@6/dist/amazon-cognito-identity.min.js"></script>
+<script>
+const POOL_ID   = 'us-east-1_2W1rCMQN5';
+const CLIENT_ID = '58vreehr4k920mboo11rfb7fno';
+
+function showStatus(type, msg) {
+  const el = document.getElementById('status');
+  el.className = 'status ' + type;
+  el.textContent = msg;
+}
+
+function login() {
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  if (!username || !password) { showStatus('error','Enter username and password.'); return; }
+
+  document.getElementById('loginBtn').disabled = true;
+  showStatus('info', 'Signing in...');
+
+  const poolData = { UserPoolId: POOL_ID, ClientId: CLIENT_ID };
+  const userPool = new AmazonCognitoIdentity.CognitoUserPool(poolData);
+  const authData  = { Username: username, Password: password };
+  const authDetails = new AmazonCognitoIdentity.AuthenticationDetails(authData);
+  const cognitoUser = new AmazonCognitoIdentity.CognitoUser({ Username: username, Pool: userPool });
+
+  cognitoUser.authenticateUser(authDetails, {
+    onSuccess(result) {
+      localStorage.setItem('bandsync_token', result.getIdToken().getJwtToken());
+      localStorage.setItem('bandsync_user', username);
+      if (username.startsWith('director')) {
+        window.location.href = 'director.html';
+      } else {
+        window.location.href = 'student.html';
+      }
+    },
+    onFailure(err) {
+      showStatus('error', err.message || 'Login failed.');
+      document.getElementById('loginBtn').disabled = false;
+    }
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+name: Deploy BandSync
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 cp frontend/index.html s3://bandsync-frontend-111007547732/index.html --content-type "text/html"
+          aws s3 cp frontend/student.html s3://bandsync-frontend-111007547732/student.html --content-type "text/html"
+          aws s3 cp frontend/director_new.html s3://bandsync-frontend-111007547732/director.html --content-type "text/html"
+
+      - name: Deploy Lambda drill-parser
+        run: |
+          cd lambda/drill_parser
+          zip function.zip handler.py
+          aws lambda update-function-code --function-name bandsync-drill-parser --zip-file fileb://function.zip --region us-east-1
+
+      - name: Deploy Lambda formation-api
+        run: |
+          cd lambda/formation_api
+          zip function.zip handler.py
+          aws lambda update-function-code --function-name bandsync-formation-api --zip-file fileb://function.zip --region us-east-1
+
+      - name: Deploy Lambda list-shows
+        run: |
+          cd lambda/list_shows
+          zip function.zip handler.py
+          aws lambda update-function-code --function-name bandsync-list-shows --zip-file fileb://function.zip --region us-east-1
+
+      - name: Deploy Lambda upload-url
+        run: |
+          cd lambda/upload_url
+          zip function.zip handler.py
+          aws lambda update-function-code --function-name bandsync-upload-url --zip-file fileb://function.zip --region us-east-1
