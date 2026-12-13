@@ -22,6 +22,7 @@ jobs:
 
       - name: Deploy frontend to S3
         run: |
+          aws s3 cp frontend/style.css s3://bandsync-frontend-111007547732/style.css --content-type "text/css"
           aws s3 cp frontend/index.html s3://bandsync-frontend-111007547732/index.html --content-type "text/html"
           aws s3 cp frontend/student.html s3://bandsync-frontend-111007547732/student.html --content-type "text/html"
           aws s3 cp frontend/director_new.html s3://bandsync-frontend-111007547732/director.html --content-type "text/html"
